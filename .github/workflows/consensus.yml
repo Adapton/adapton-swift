@@ -27,3 +27,21 @@ jobs:
           swift test
           swift build -c release
           python3 tests/check.py .build/release/Driver ../consensus | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$(cat ../consensus/standard/VERSION)" = 4
+          swift package dump-package > /dev/null
+  tag:
+    needs: consensus
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.event.before == '73cc00b3d699b4e2ceef9c148d681fa85ea7a112' &&
+      startsWith(github.event.head_commit.message, 'Release v0.1.0 for consensus v4')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create v0.1.0 on the tested commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f ref=refs/tags/v0.1.0 -f sha="$GITHUB_SHA"
