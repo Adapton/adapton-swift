@@ -23,6 +23,17 @@ thunk key. Equal keys under the same name must imply interchangeable bodies.
 Use getAt for projected reads. Reserve peek for observers outside the graph.
 Engine(history: true) retains all history records for JSON export.
 
+## Install v0.1.0
+
+This release targets [Adapton consensus v4](https://github.com/Adapton/adapton-consensus/tree/v4).
+
+In `Package.swift`, add the package dependency below, then add
+`.product(name: "Adapton", package: "adapton-swift")` to your target's dependencies.
+
+```swift
+.package(url: "https://github.com/Adapton/adapton-swift.git", exact: "0.1.0")
+```
+
 ## Crossover plots
 
 For 32,768 values and 16 edits, the DCG ran 3.08× as fast as repeated sorting for **full output**
