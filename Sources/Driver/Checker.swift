@@ -66,8 +66,8 @@ final class Checker {
       return m[x] ?? 3
     }
   }
-  func dest(_ x: String) -> Cell<C> { Cell("defs(def-\(x)-value)") }
-  func errors(_ x: String) -> Cell<Int> { Cell("errors(\(x))") }
+  func dest(_ x: String) -> Cell<C> { g.cellAt("defs(def-\(x)-value)") }
+  func errors(_ x: String) -> Cell<Int> { g.cellAt("errors(\(x))") }
   func make(_ a: Int) -> (String, Thunk<Bool>) {
     let chunk = Array(steps[a..<(starts.first { $0 > a } ?? steps.count)])
     let s = chunk[0].symbol

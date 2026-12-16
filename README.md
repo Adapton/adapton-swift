@@ -15,7 +15,8 @@ assert(graph.force(odd))
 Add the Adapton library product to your Swift package. Each Engine owns one
 synchronous graph. Use the graph argument inside thunk bodies to avoid
 retaining the engine through a closure. Keep handles in their original
-graph, with one type and kind per name. Invalid bindings and cycles trap.
+graph, with one type and kind per name. Use cellAt to resolve an absolute name in a graph.
+Cross-graph access, invalid bindings and cycles trap.
 
 Use immutable Equatable values and include every changing capture in the
 thunk key. Equal keys under the same name must imply interchangeable bodies.

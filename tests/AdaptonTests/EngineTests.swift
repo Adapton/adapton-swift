@@ -27,6 +27,16 @@ final class EngineTests: XCTestCase {
       XCTAssertEqual(g.counts[4], 3)
     }
   }
+  func testHandlesAreGraphLocal() {
+    let a = Engine()
+    let b = Engine()
+    let x = a.cell("x", 1)
+    let y = b.cell("x", 2)
+    XCTAssertEqual(x, a.cellAt("x"))
+    XCTAssertNotEqual(x, y)
+    XCTAssertNotEqual(a.thunk("t", x) { $0.get(x) }, b.thunk("t", y) { $0.get(y) })
+  }
+
   func testGraphRelease() {
     weak var graph: Engine?
     do {

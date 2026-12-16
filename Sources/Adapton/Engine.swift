@@ -2,10 +2,11 @@ import Foundation
 
 public struct Cell<A: Equatable>: Equatable {
   public let name: String
-  public init(_ name: String) { self.name = name }
+  fileprivate let owner: UUID
 }
 public struct Thunk<A: Equatable>: Equatable {
   public let name: String
+  fileprivate let owner: UUID
 }
 
 // Erase values only at the heterogeneous graph boundary.
@@ -84,6 +85,7 @@ private final class Edge {
 
 /// A synchronous graph. Pass immutable inputs and use stable, explicit keys.
 public final class Engine {
+  private let owner = UUID()
   private let logging: Bool
   private let top = ID("Here", 0)
   private var nodes = [String: Node]()
@@ -217,16 +219,25 @@ public final class Engine {
     defer { event("timeEnd", ["span": span, "counts": zip(counts, before).map(-)]) }
     return f()
   }
+  /// Resolve an absolute name without allocating a node or recording a read.
+  public func cellAt<A: Equatable>(_ name: String) -> Cell<A> {
+    Cell(name: name, owner: owner)
+  }
   public func cell<A: Equatable>(_ x: String, _ v: A) -> Cell<A> {
-    let c = Cell<A>(qualify(x))
+    let c: Cell<A> = cellAt(qualify(x))
     put(c, v)
     return c
   }
-  public func put<A>(_ c: Cell<A>, _ v: A) { allocate(c.name, Box(v), ObjectIdentifier(A.self)) }
+  public func put<A>(_ c: Cell<A>, _ v: A) {
+    precondition(c.owner == owner, "Cell belongs to another engine")
+    allocate(c.name, Box(v), ObjectIdentifier(A.self))
+  }
   public func poke<A>(_ c: Cell<A>, _ v: A) {
+    precondition(c.owner == owner, "Cell belongs to another engine")
     allocate(c.name, Box(v), ObjectIdentifier(A.self), poke: true)
   }
   public func peek<A>(_ c: Cell<A>) -> A {
+    precondition(c.owner == owner, "Cell belongs to another engine")
     let n = nodes[c.name]!
     precondition(n.body == nil && n.type == ObjectIdentifier(A.self))
     return n.key.value as! A
@@ -247,7 +258,7 @@ public final class Engine {
   {
     let name = qualify(x)
     allocate(name, Box(key), ObjectIdentifier(A.self), { Box(f($0)) })
-    return Thunk(name: name)
+    return Thunk(name: name, owner: owner)
   }
   public func memo<K: Equatable, A: Equatable>(_ x: String, _ key: K, _ f: @escaping (Engine) -> A)
     -> A
@@ -255,6 +266,7 @@ public final class Engine {
     force(thunk(x, key, f))
   }
   public func force<A>(_ t: Thunk<A>) -> A {
+    precondition(t.owner == owner, "Thunk belongs to another engine")
     let n = nodes[t.name]!
     precondition(n.type == ObjectIdentifier(A.self))
     let v = demand(n, nil)

@@ -45,7 +45,7 @@ final class Trees {
   func boundary(_ s: String) -> Bool { level(s) >= 262144 * ex.k }
   func bump(_ name: String, _ amount: Int) {
     counters[name, default: 0] += amount
-    g.poke(Cell(name), counters[name]!)
+    g.poke(g.cellAt(name), counters[name]!)
   }
   func chunk(_ x: Link) -> Pair<T, Cursor> {
     var xs = x.xs
@@ -230,7 +230,7 @@ final class Trees {
     observe("outputTree")
     var prev = Array(-1..<(ex.n - 1))
     var next = Array(1...ex.n)
-    func cursor(_ i: Int) -> Cursor { i < 0 ? head : Cell("inputList(\(i+1))") }
+    func cursor(_ i: Int) -> Cursor { i < 0 ? head : g.cellAt("inputList(\(i+1))") }
     for edit in ex.edits {
       let p = edit.position
       g.timed("edit") {
