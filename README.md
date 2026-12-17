@@ -25,7 +25,7 @@ Engine(history: true) retains all history records for JSON export.
 
 ## Install v0.1.0
 
-This release targets [Adapton consensus v4](https://github.com/Adapton/adapton-consensus/tree/v4).
+The original release targets [Adapton consensus v4](https://github.com/Adapton/adapton-consensus/tree/v4).
 
 In `Package.swift`, add the package dependency below, then add
 `.product(name: "Adapton", package: "adapton-swift")` to your target's dependencies.
@@ -101,10 +101,15 @@ python3 bench/plot.py
 The plot script regenerates the SVGs and prints the replacement table rows.
 </details>
 
-## Consensus v4
+## Consensus v6
+
+CI checks all eight manifest experiments and 155 general-chunking histories
+covering 4,499 demands. The native engine runs the rename, scope and grid
+programs supplied by the pinned consensus checkout. The checker compares
+outputs and histories independently. Timing has no pass threshold.
 
 With Swift 6, Python 3 and a sibling checkout of
-[adapton-consensus](https://github.com/Adapton/adapton-consensus) at tag v4, run
+[adapton-consensus](https://github.com/Adapton/adapton-consensus) at the revision in `consensus-ref`, run
 
 ```sh
 swift test

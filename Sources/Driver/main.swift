@@ -84,6 +84,10 @@ func level(_ s: String) -> Int {
 }
 
 let args = CommandLine.arguments
+if args[1] == "--portable" {
+  for path in args.dropFirst(2) { try Portable().run(path) }
+  exit(0)
+}
 let ex = try JSONDecoder().decode(Experiment.self, from: Data(args[1].utf8))
 let graph = Engine(history: true)
 if ex.kind == "typecheck" { Checker(graph, ex).run() } else { Trees(graph, ex).run() }
