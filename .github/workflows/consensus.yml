@@ -33,7 +33,7 @@ jobs:
           swift test
           swift build -c release
           python3 tests/check.py .build/release/Driver ../consensus | tee -a "$GITHUB_STEP_SUMMARY"
-          test "$(cat ../consensus/standard/VERSION)" = 6
+          test "$(cat ../consensus/standard/VERSION)" = 7
           swift package dump-package > /dev/null
   tag:
     needs: consensus
