@@ -1,7 +1,23 @@
-import Adapton
+@testable import Adapton
 import XCTest
 
 final class EngineTests: XCTestCase {
+  func testQuietSiblingReaders() {
+    let g = Engine()
+    let x = g.cell("x", 0)
+    let y = g.cell("y", 0)
+    let sum = g.thunk("sum", [x, y]) { $0.get(x) + $0.get(y) }
+    let root = g.thunk("root", sum) { $0.force(sum) }
+    XCTAssertEqual(g.force(root), 0)
+    for i in 1...100 {
+      g.put(x, i % 2)
+      XCTAssertEqual(g.force(root), i % 2)
+      XCTAssertEqual(g.readerCount, 3)
+    }
+    g.put(y, 7)
+    XCTAssertEqual(g.force(root), 7)
+  }
+
   func testProjectionAndRepair() {
     for history in [false, true] {
       let g = Engine(history: history)

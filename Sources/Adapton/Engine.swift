@@ -339,3 +339,7 @@ public final class Engine {
     return v
   }
 }
+
+extension Engine {
+  var readerCount: Int { readers.values.reduce(0) { $0 + $1.count } }
+}
