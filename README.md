@@ -23,15 +23,13 @@ thunk key. Equal keys under the same name must imply interchangeable bodies.
 Use getAt for projected reads. Reserve peek for observers outside the graph.
 Engine(history: true) retains all history records for JSON export.
 
-## Install v0.1.0
-
-The original release targets [Adapton consensus v4](https://github.com/Adapton/adapton-consensus/tree/v4).
+## Install from source
 
 In `Package.swift`, add the package dependency below, then add
 `.product(name: "Adapton", package: "adapton-swift")` to your target's dependencies.
 
 ```swift
-.package(url: "https://github.com/Adapton/adapton-swift.git", exact: "0.1.0")
+.package(url: "https://github.com/Adapton/adapton-swift.git", branch: "main")
 ```
 
 ## Crossover plots
@@ -65,7 +63,7 @@ crossover through edit 16. The last four columns are total milliseconds at edit 
 This [benchmark](bench/) uses a balanced merge tree with 256-value leaves.
 It follows the [Rust crossover plots](https://github.com/Adapton/adapton-rs#crossover-plots)
 in presentation. The fixed blocks and point replacements differ from report 94
-and the v4 consensus experiments. Prefix comparisons combine reduced demand
+and the shared consensus experiments. Prefix comparisons combine reduced demand
 and reuse. Only the full-output comparison asks both strategies for the same result.
 
 <details>
@@ -86,7 +84,6 @@ recurrence (multiplier 48271). Edit i, starting at zero, writes −i−1 to
 block (11 + 37i) modulo the block count. The 10% demand rounds down.
 [Raw nanoseconds](bench/samples.csv) include runtime and GC noise.
 
-
 Measured on a shared Linux Xeon Platinum 8573C host with Swift 6.0.3 on Linux.
 Use these results for comparisons within this port. Near ties can change
 across runs. From the repository root, with Python 3.12 available, run
@@ -101,12 +98,16 @@ python3 bench/plot.py
 The plot script regenerates the SVGs and prints the replacement table rows.
 </details>
 
-## Consensus v6
+## Consensus
 
-CI checks all eight manifest experiments and 155 general-chunking histories
-covering 4,499 demands. The native engine runs the rename, scope and grid
-programs supplied by the pinned consensus checkout. The checker compares
-outputs and histories independently. Timing has no pass threshold.
+CI uses [`consensus-ref`](consensus-ref) to select the [adapton-consensus](https://github.com/Adapton/adapton-consensus) checkout.
+Run the shared experiments with that checkout to reproduce the check. The checker compares
+outputs with fresh computations and normalized DCG histories with the standard.
+Timing and crossover points are measured separately.
+
+This port is a **Secondary** member. Once the Core implementations agree on a change,
+Secondary ports can advance independently by updating their reference and rerunning the checks.
+See the [adoption process](https://github.com/Adapton/adapton-consensus/blob/main/WORKFLOW.md) and [member status](https://github.com/Adapton/adapton-consensus/blob/main/members.json).
 
 With Swift 6, Python 3 and a sibling checkout of
 [adapton-consensus](https://github.com/Adapton/adapton-consensus) at the revision in `consensus-ref`, run
