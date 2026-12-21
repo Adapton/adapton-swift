@@ -1,4 +1,7 @@
 # adapton-swift
+
+[Run the type checker and explore the experiment drivers](EXAMPLES.md)
+
 Demand-driven incremental computation in Swift.
 
 ```swift
