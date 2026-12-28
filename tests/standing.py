@@ -8,6 +8,7 @@ import tempfile
 consensus = Path(sys.argv[1]).resolve()
 windows = (consensus / 'standard/counts-v8.txt').read_text().strip().splitlines()
 scripts = json.loads((consensus / 'experiments/standing/observer.json').read_text())['scripts']
+scripts = [dict(s, mode=mode) for s in scripts for mode in ('plain', 'capture', 'span')]
 setup = """let e = Engine(history: true)
 let g = StandingGroup(e), h = StandingGroup(e)
 let branch = e.cell("branch",true), x = e.cell("left-input",2), y = e.cell("right-input",2)
@@ -43,12 +44,17 @@ def replay(script, auto):
     for index, step in enumerate(script['steps']):
         op, *args = step['command']
         demands = step['demands']
+        timed = op == 'stabilize' and script['mode'] == 'span'
+        if timed:
+            g = args[0]
+            yield f'e.timed("{g}") {{'
+        prefix = '    ' if timed else ''
         if op == 'put':
             key, v = args
             yield put.format(x=names[key], v=json.dumps(v))
         elif not auto or op == 'force':
             for root, v in demands:
-                yield force.format(r=names[root], v=v)
+                yield prefix + force.format(r=names[root], v=v)
         elif op == 'observe':
             g, h, root = args
             r = names[root]
@@ -59,16 +65,19 @@ def replay(script, auto):
         elif op == 'value':
             h, = args
             if step['error'] == 'released':
-                yield f'precondition({h}.value() == nil)'
+                yield prefix + f'precondition({h}.value() == nil)'
             else:
                 v = demands[0][1]
                 yield f'precondition({h}.value() == {v})'
         elif op == 'stabilize':
             g, = args
-            yield f'{g}.stabilize()'
+            yield prefix + f'{g}.stabilize()'
         else:
             raise ValueError(step)
-        if demands:
+        if timed:
+            yield '    ()'
+            yield '}'
+        if demands and script['mode'] == 'capture':
             r = names[demands[-1][0]]
             yield f'_ = e.checkpoint({r})'
         yield f'rows.append(e.countsV8)'
@@ -78,6 +87,7 @@ header = r"""import Foundation
 var expected: ([[Int]], Data)?
 """
 source = header + 'for logging in [true,false] {\n' + '\n'.join(probe()) + '\n}\n'
+source += 'do {\n' + parity.replace("Engine(history: logging)", "Engine(counting: false)") + '\n' + force.format(r="outer",v=0) + '\n' + 'precondition(e.countsV8 == Array(repeating:0,count:10))' + '\n}\n'
 for script in scripts:
     for auto in (False, True):
         source += 'do {\n' + '\n'.join(replay(script, auto)) + '\nlet data = try e.history()\n'

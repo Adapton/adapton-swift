@@ -104,7 +104,11 @@ public final class Engine {
     counts = Array(repeating: 0, count: 6)
     repairStats = [0, 0, 0, 0]
   }
-  public init(history: Bool = false) { logging = history }
+  private let counting: Bool
+  public init(history: Bool = false, counting: Bool = true) {
+    logging = history
+    self.counting = history || counting
+  }
   public func history() throws -> Data {
     var doc = ["events": events, "nodes": versions, "edges": edges]
     if !captures.isEmpty { doc["checkpoints"] = captures }
@@ -189,7 +193,7 @@ public final class Engine {
     n.trace.removeAll()
   }
   private func mark(_ e: Edge, _ dirty: Bool) {
-    if e.src != top { repairStats[dirty ? 0 : 1] += 1 }
+    if counting && e.src != top { repairStats[dirty ? 0 : 1] += 1 }
     e.dirty = dirty
     event(dirty ? "edgeSignaled" : "edgeAligned", ["edgeId": e.id])
     record(e)
@@ -239,7 +243,7 @@ public final class Engine {
       if logging || !frames.isEmpty {
         event("addEdge", ["edgeId": link(nodes[x]!.id, "put", key).id])
       }
-      counts[0] += 1
+      if counting { counts[0] += 1 }
     }
     if changed && old != nil { signal(nodes[x]!) }
   }
@@ -287,7 +291,7 @@ public final class Engine {
       let e = link(ID(c.name, clock), "get", Box(v), { Box(p($0.value as! A)) }, label)
       event("addEdge", ["edgeId": e.id])
     }
-    counts[1] += 1
+    if counting { counts[1] += 1 }
     return v
   }
   public func thunk<K: Equatable, A: Equatable>(_ x: String, _ key: K, _ f: @escaping (Engine) -> A)
@@ -307,14 +311,14 @@ public final class Engine {
     let n = nodes[t.name]!
     precondition(n.type == ObjectIdentifier(A.self))
     let v = demand(n, nil)
-    counts[2] += 1
+    if counting { counts[2] += 1 }
     if logging && frames.isEmpty { pending = t.name }
     return v.value as! A
   }
   private func repair(_ n: Node) -> Bool {
     while n.dirty {
       for e in n.trace where e.dirty {
-        repairStats[3] += 1
+        if counting { repairStats[3] += 1 }
         let child = nodes[e.dst.name]!
         if e.kind == "force" {
           let seen = e.seen
@@ -337,10 +341,10 @@ public final class Engine {
       let stale = n.dirty
       if stale { event("repairBegin", ["nodeId": n.id.json]) }
       if !stale || repair(n) {
-        if stale { repairStats[2] += 1 }
+        if counting && stale { repairStats[2] += 1 }
         if stale { event("repairEnd", ["nodeId": n.id.json, "outcome": "aligned"]) }
         event("forceEnd", ["edgeId": e.id])
-        counts[5] += 1
+        if counting { counts[5] += 1 }
         return v
       }
       unlink(n)
@@ -351,11 +355,11 @@ public final class Engine {
       record(n)
       event("addNode", ["nodeId": n.id.json])
       event("repairEnd", ["nodeId": old.json, "outcome": "reevaluated"])
-      counts[4] += 1
+      if counting { counts[4] += 1 }
     } else {
       if reuse == nil { event("addEdge", ["edgeId": e.id]) }
       event("forceBegin", ["edgeId": e.id, "cacheMiss": true])
-      counts[3] += 1
+      if counting { counts[3] += 1 }
     }
     let start = clock
     let outer = scope
