@@ -1,0 +1,131 @@
+name: Release
+on:
+  push:
+    branches: [release/verify-v0.2.0]
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-22.04
+    env:
+      TARGET: 86ec4e1fa9d0d56c6c2f7d3cea7c3df04b3102e9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 86ec4e1fa9d0d56c6c2f7d3cea7c3df04b3102e9
+          path: source
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: '6.0.3'
+      - name: Test package resolution and public API
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir client
+          test "$(git -C source rev-parse HEAD)" = "$TARGET"
+          if [[ "$GITHUB_JOB" == "candidate" ]]; then
+            git -C source tag v0.2.0
+            git config --global url."file://$PWD/source".insteadOf https://github.com/Adapton/adapton-swift.git
+          fi
+          cd client
+          mkdir -p Sources/Client
+          cat > Package.swift <<'SWIFT'
+          // swift-tools-version: 6.0
+          import PackageDescription
+          let package = Package(
+              name: "Client",
+              dependencies: [.package(url: "https://github.com/Adapton/adapton-swift.git", exact: "0.2.0")],
+              targets: [.executableTarget(name: "Client", dependencies: [.product(name: "Adapton", package: "adapton-swift")])]
+          )
+          SWIFT
+          cat > Sources/Client/main.swift <<'SWIFT'
+          import Adapton
+          let graph = Engine()
+          let x = graph.cell("input", 2)
+          let odd = graph.thunk("odd", x) { g in g.get(x) % 2 == 1 }
+          let group = StandingGroup(graph)
+          let handle = group.observe(odd)
+          precondition(handle.value() == false)
+          graph.put(x, 3)
+          group.stabilize()
+          precondition(handle.value() == true)
+          handle.release()
+          precondition(handle.value() == nil)
+          precondition(graph.force(odd))
+          SWIFT
+          swift run Client
+          test "$(jq -r '.pins[0].state.revision' Package.resolved)" = "$TARGET"
+          echo "Verified $TARGET"
+
+  publish:
+    needs: candidate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: Adapton/adapton-swift
+        run: |
+          set -eu
+          test "$(gh api repos/$GH_REPO/commits/main --jq .sha)" = "86ec4e1fa9d0d56c6c2f7d3cea7c3df04b3102e9"
+          gh release create v0.2.0 --target 86ec4e1fa9d0d56c6c2f7d3cea7c3df04b3102e9 --title 'v0.2.0 — Standing Demand (Adapton v9)' --notes 'Use Swift Package Manager with version 0.2.0 and import Adapton. StandingGroup lets clients observe roots, stabilize live registrations after edits, and release individual observers. Requires Swift 6.0 or later.'
+          test "$(gh api repos/$GH_REPO/commits/v0.2.0 --jq .sha)" = "86ec4e1fa9d0d56c6c2f7d3cea7c3df04b3102e9"
+          echo "stars=$(gh api repos/$GH_REPO --jq .stargazers_count)"
+
+  remote:
+    needs: publish
+    runs-on: ubuntu-22.04
+    env:
+      TARGET: 86ec4e1fa9d0d56c6c2f7d3cea7c3df04b3102e9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 86ec4e1fa9d0d56c6c2f7d3cea7c3df04b3102e9
+          path: source
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: '6.0.3'
+      - name: Test package resolution and public API
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir client
+          test "$(git -C source rev-parse HEAD)" = "$TARGET"
+          if [[ "$GITHUB_JOB" == "candidate" ]]; then
+            git -C source tag v0.2.0
+            git config --global url."file://$PWD/source".insteadOf https://github.com/Adapton/adapton-swift.git
+          fi
+          cd client
+          mkdir -p Sources/Client
+          cat > Package.swift <<'SWIFT'
+          // swift-tools-version: 6.0
+          import PackageDescription
+          let package = Package(
+              name: "Client",
+              dependencies: [.package(url: "https://github.com/Adapton/adapton-swift.git", exact: "0.2.0")],
+              targets: [.executableTarget(name: "Client", dependencies: [.product(name: "Adapton", package: "adapton-swift")])]
+          )
+          SWIFT
+          cat > Sources/Client/main.swift <<'SWIFT'
+          import Adapton
+          let graph = Engine()
+          let x = graph.cell("input", 2)
+          let odd = graph.thunk("odd", x) { g in g.get(x) % 2 == 1 }
+          let group = StandingGroup(graph)
+          let handle = group.observe(odd)
+          precondition(handle.value() == false)
+          graph.put(x, 3)
+          group.stabilize()
+          precondition(handle.value() == true)
+          handle.release()
+          precondition(handle.value() == nil)
+          precondition(graph.force(odd))
+          SWIFT
+          swift run Client
+          test "$(jq -r '.pins[0].state.revision' Package.resolved)" = "$TARGET"
+          echo "Verified $TARGET"
