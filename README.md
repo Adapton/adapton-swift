@@ -23,13 +23,15 @@ thunk key. Equal keys under the same name must imply interchangeable bodies.
 Use getAt for projected reads. Reserve peek for observers outside the graph.
 Engine(history: true) retains all history records for JSON export.
 
-## Install from source
+## Install with Swift Package Manager
+
+Version 0.2.0 supports [Adapton standard v9](https://github.com/Adapton/adapton-consensus/tree/v9), including Standing Demand. Use Swift 6.0 or later.
 
 In `Package.swift`, add the package dependency below, then add
 `.product(name: "Adapton", package: "adapton-swift")` to your target's dependencies.
 
 ```swift
-.package(url: "https://github.com/Adapton/adapton-swift.git", branch: "main")
+.package(url: "https://github.com/Adapton/adapton-swift.git", exact: "0.2.0")
 ```
 
 ## Crossover plots
