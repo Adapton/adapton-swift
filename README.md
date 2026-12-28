@@ -122,3 +122,10 @@ The native driver runs the small type checker and both edit paths with
 and without sorting. Python passes the input specification and compares
 outputs and JSON histories with the upstream checker. Algorithms adapted
 from [adapton-py](https://github.com/Adapton/adapton-py) under Apache-2.0.
+
+
+## Standing Demand (v9)
+
+Use `StandingGroup(engine)`, `observe`, `value`, `stabilize` and `release`. Read `countsV8` and call `checkpoint(root)` after demand. Observe forces a root before registering it. Stabilization forces live registrations in order, including duplicates. Release affects just one registration. Discard a failed session. Keep published values immutable for settled comparisons.
+
+Run `python3 tests/standing.py ../consensus` after the normal build with the consensus checkout at v9. The driver checks the six v8 count windows and both v9 observer scripts against ordinary demands.
