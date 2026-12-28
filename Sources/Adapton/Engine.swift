@@ -98,11 +98,51 @@ public final class Engine {
   private var events = [[String: Any]]()
   private var versions = [[String: Any]]()
   private var edges = [[String: Any]]()
-  public init(history: Bool = false) { logging = history }
+  private var repairStats = [0, 0, 0, 0]
+  public var countsV8: [Int] { counts + repairStats }
+  public func resetStats() {
+    counts = Array(repeating: 0, count: 6)
+    repairStats = [0, 0, 0, 0]
+  }
+  private let counting: Bool
+  public init(history: Bool = false, counting: Bool = true) {
+    logging = history
+    self.counting = history || counting
+  }
   public func history() throws -> Data {
-    try JSONSerialization.data(withJSONObject: [
-      "events": events, "nodes": versions, "edges": edges,
-    ])
+    var doc = ["events": events, "nodes": versions, "edges": edges]
+    if !captures.isEmpty { doc["checkpoints"] = captures }
+    return try JSONSerialization.data(withJSONObject: doc, options: [.sortedKeys])
+  }
+  private var pending: String?
+  private var captures = [[String: Any]]()
+  private struct Sample { let id: ID; let value: Box? }
+  private var prior = [String: (Int, [String: Sample])]()
+  public func checkpoint<A>(_ root: Thunk<A>) -> [String: Any]? {
+    guard logging else { return nil }
+    precondition(frames.isEmpty && pending == root.name && root.owner == owner)
+    pending = nil
+    let baseline = prior[root.name]
+    var current = [String: Sample]()
+    var rows = [[String: Any]]()
+    for name in nodes.keys.sorted() {
+      let n = nodes[name]!
+      let old = baseline?.1[name]
+      let data: Box? = n.body == nil ? n.key : n.result?.1
+      current[name] = Sample(id: n.id, value: data)
+      let relation: String
+      if data == nil { relation = "unevaluated" }
+      else if old == nil { relation = "new" }
+      else if old?.value == nil { relation = "unknown" }
+      else { relation = old?.value == data ? "same" : "changed" }
+      rows.append(["before": (old?.id.json as Any?) ?? NSNull(), "after": n.id.json,
+                   "kind": n.body == nil ? "cell" : "result", "relation": relation])
+    }
+    let cp: [String: Any] = ["eventCount": events.count, "root": nodes[root.name]!.id.json,
+      "previousEventCount": (baseline?.0 as Any?) ?? NSNull(), "comparisons": rows]
+    prior[root.name] = (events.count, current)
+    captures.append(cp)
+    return cp
   }
   private func event(_ kind: String, _ fields: [String: Any]) {
     guard logging else { return }
@@ -153,6 +193,7 @@ public final class Engine {
     n.trace.removeAll()
   }
   private func mark(_ e: Edge, _ dirty: Bool) {
+    if counting && e.src != top { repairStats[dirty ? 0 : 1] += 1 }
     e.dirty = dirty
     event(dirty ? "edgeSignaled" : "edgeAligned", ["edgeId": e.id])
     record(e)
@@ -202,7 +243,7 @@ public final class Engine {
       if logging || !frames.isEmpty {
         event("addEdge", ["edgeId": link(nodes[x]!.id, "put", key).id])
       }
-      counts[0] += 1
+      if counting { counts[0] += 1 }
     }
     if changed && old != nil { signal(nodes[x]!) }
   }
@@ -250,7 +291,7 @@ public final class Engine {
       let e = link(ID(c.name, clock), "get", Box(v), { Box(p($0.value as! A)) }, label)
       event("addEdge", ["edgeId": e.id])
     }
-    counts[1] += 1
+    if counting { counts[1] += 1 }
     return v
   }
   public func thunk<K: Equatable, A: Equatable>(_ x: String, _ key: K, _ f: @escaping (Engine) -> A)
@@ -270,12 +311,14 @@ public final class Engine {
     let n = nodes[t.name]!
     precondition(n.type == ObjectIdentifier(A.self))
     let v = demand(n, nil)
-    counts[2] += 1
+    if counting { counts[2] += 1 }
+    if logging && frames.isEmpty { pending = t.name }
     return v.value as! A
   }
   private func repair(_ n: Node) -> Bool {
     while n.dirty {
       for e in n.trace where e.dirty {
+        if counting { repairStats[3] += 1 }
         let child = nodes[e.dst.name]!
         if e.kind == "force" {
           let seen = e.seen
@@ -298,9 +341,10 @@ public final class Engine {
       let stale = n.dirty
       if stale { event("repairBegin", ["nodeId": n.id.json]) }
       if !stale || repair(n) {
+        if counting && stale { repairStats[2] += 1 }
         if stale { event("repairEnd", ["nodeId": n.id.json, "outcome": "aligned"]) }
         event("forceEnd", ["edgeId": e.id])
-        counts[5] += 1
+        if counting { counts[5] += 1 }
         return v
       }
       unlink(n)
@@ -311,11 +355,11 @@ public final class Engine {
       record(n)
       event("addNode", ["nodeId": n.id.json])
       event("repairEnd", ["nodeId": old.json, "outcome": "reevaluated"])
-      counts[4] += 1
+      if counting { counts[4] += 1 }
     } else {
       if reuse == nil { event("addEdge", ["edgeId": e.id]) }
       event("forceBegin", ["edgeId": e.id, "cacheMiss": true])
-      counts[3] += 1
+      if counting { counts[3] += 1 }
     }
     let start = clock
     let outer = scope
@@ -337,5 +381,40 @@ public final class Engine {
     event("updateEdge", ["edgeId": e.id])
     record(e)
     return v
+  }
+}
+
+public final class StandingGroup {
+  private let engine: Engine
+  private var live: [(Int, () -> Void)] = []
+  private var serial = 0
+
+  public init(_ engine: Engine) { self.engine = engine }
+
+  public final class Observer<A: Equatable> {
+    fileprivate let group: StandingGroup
+    fileprivate let root: Thunk<A>
+    fileprivate let id: Int
+    fileprivate init(_ group: StandingGroup, _ root: Thunk<A>, _ id: Int) {
+      self.group = group
+      self.root = root
+      self.id = id
+    }
+    public func release() { group.live.removeAll { $0.0 == self.id } }
+    public func value() -> A? {
+      guard group.live.contains(where: { $0.0 == id }) else { return nil }
+      return group.engine.force(root)
+    }
+  }
+
+  public func observe<A>(_ root: Thunk<A>) -> Observer<A> {
+    _ = engine.force(root)
+    serial += 1
+    live.append((serial, { [engine] in _ = engine.force(root) }))
+    return Observer(self, root, serial)
+  }
+
+  public func stabilize() {
+    for (_, read) in live { read() }
   }
 }
