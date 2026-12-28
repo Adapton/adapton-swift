@@ -34,6 +34,7 @@ jobs:
           swift build -c release
           python3 tests/standing.py ../consensus
           python3 tests/v8.py ../consensus
+          python3 tests/mixed.py ../consensus
           python3 tests/check.py .build/release/Driver ../consensus | tee -a "$GITHUB_STEP_SUMMARY"
           test "$(cat ../consensus/standard/VERSION)" = 9
           swift package dump-package > /dev/null
